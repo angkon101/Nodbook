@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nodbook Companion (Web Bluetooth)</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#0f1217; color:#e2e8f0; font-family:system-ui,-apple-system,sans-serif; margin:0; padding:24px; }
+  .container { max-width:680px; margin:0 auto; }
+  h2 { margin:0 0 6px; }
+  .sub { color:#94a3b8; font-size:13px; margin-bottom:18px; }
+  .card { background:#181d26; border:1px solid #293242; border-radius:12px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { background:#2563eb; color:#fff; border:0; border-radius:8px; padding:9px 14px; font-size:13px; font-weight:500; cursor:pointer; }
+  button.secondary { background:#334155; }
+  button.danger { background:#991b1b; }
+  button:disabled { opacity:0.45; cursor:not-allowed; }
+  input, textarea { width:100%; box-sizing:border-box; background:#0b0e14; color:#f1f5f9; border:1px solid #334155; border-radius:8px; padding:9px 10px; font-size:13px; margin-bottom:10px; }
+  ul { list-style:none; padding:0; margin:10px 0 0; }
+  li { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid #232b3a; font-size:13px; }
+  #status { font-size:12px; color:#94a3b8; margin-left:auto; }
+  pre { background:#090b0f; padding:10px; border-radius:8px; font-size:12px; max-height:140px; overflow:auto; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>Nodbook Web Bluetooth Companion</h2>
+  <div class="sub">Connects over Nordic UART Service (Chrome / Edge over localhost or HTTPS).</div>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnConnect" onclick="connectBle()">Connect to Nodbook</button>
+      <button id="btnDisconnect" class="secondary" onclick="disconnectBle()" disabled>Disconnect</button>
+      <button id="btnRefresh" class="secondary" onclick="sendCmd('LIST')" disabled>Sync List</button>
+      <button id="btnPing" class="secondary" onclick="sendCmd('PING')" disabled>Ping</button>
+      <span id="status">Disconnected</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <input id="noteTitle" type="text" placeholder="Note title (optional)" maxlength="31" />
+    <textarea id="noteBody" rows="3" placeholder="Write note body..." maxlength="380"></textarea>
+    <div class="row">
+      <button id="btnSend" onclick="sendNote()" disabled>Send Note to Device</button>
+      <button class="secondary" onclick="exportMarkdown()">Export Markdown</button>
+      <button class="secondary" onclick="exportJson()">Export JSON</button>
+      <button id="btnClear" class="danger" onclick="clearAll()" disabled>Clear Device</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Device Notes</strong>
+    <ul id="noteList"><li><span style="color:#64748b">Connect and click Sync List</span></li></ul>
+  </div>
+
+  <pre id="log"></pre>
+</div>
+
+<script>
+const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+let device = null, rxChar = null, txChar = null;
+let syncedNotes = [];
+let rxBuffer = '';
+
+function setConnected(connected) {
+  document.getElementById('btnConnect').disabled = connected;
+  ['btnDisconnect', 'btnRefresh', 'btnPing', 'btnSend', 'btnClear'].forEach(id => {
+    document.getElementById(id).disabled = !connected;
+  });
+  document.getElementById('status').textContent = connected ? 'Connected: ' + (device?.name || 'Nodbook') : 'Disconnected';
+}
+
+function appendLog(msg) {
+  const el = document.getElementById('log');
+  el.textContent += msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderList() {
+  const ul = document.getElementById('noteList');
+  if (!syncedNotes.length) {
+    ul.innerHTML = '<li><span style="color:#64748b">No notes synced</span></li>';
+    return;
+  }
+  ul.innerHTML = '';
+  for (const item of syncedNotes) {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.textContent = `#${item.id}: ${item.title}`;
+    const del = document.createElement('button');
+    del.className = 'danger';
+    del.style.padding = '4px 8px';
+    del.textContent = 'Delete';
+    del.onclick = () => sendCmd(`DEL:${item.id}`).then(() => sendCmd('LIST'));
+    li.appendChild(span);
+    li.appendChild(del);
+    ul.appendChild(li);
+  }
+}
+
+function handleLine(line) {
+  appendLog('< ' + line);
+  if (line.startsWith('COUNT:')) {
+    syncedNotes = [];
+    renderList();
+  } else if (line.startsWith('ITEM:')) {
+    const rest = line.slice(5);
+    const sep = rest.indexOf('|');
+    if (sep > 0) {
+      syncedNotes.push({ id: rest.slice(0, sep), title: rest.slice(sep + 1) });
+      renderList();
+    }
+  }
+}
+
+async function connectBle() {
+  if (!navigator.bluetooth) {
+    alert('Web Bluetooth is not supported in this browser. Use Chrome or Edge.');
+    return;
+  }
+  device = await navigator.bluetooth.requestDevice({
+    filters: [{ namePrefix: 'Nodbook' }],
+    optionalServices: [NUS_SERVICE]
+  });
+  device.addEventListener('gattserverdisconnected', () => setConnected(false));
+  const server = await device.gatt.connect();
+  const service = await server.getPrimaryService(NUS_SERVICE);
+  rxChar = await service.getCharacteristic(NUS_RX);
+  txChar = await service.getCharacteristic(NUS_TX);
+  await txChar.startNotifications();
+  txChar.addEventListener('characteristicvaluechanged', ev => {
+    rxBuffer += new TextDecoder().decode(ev.target.value);
+    const lines = rxBuffer.split('\n');
+    rxBuffer = lines.pop() || '';
+    lines.map(s => s.trim()).filter(Boolean).forEach(handleLine);
+  });
+  setConnected(true);
+  await sendCmd('LIST');
+}
+
+function disconnectBle() {
+  if (device && device.gatt.connected) device.gatt.disconnect();
+  setConnected(false);
+}
+
+async function sendCmd(text) {
+  if (!rxChar) return;
+  appendLog('> ' + text);
+  const bytes = new TextEncoder().encode(text);
+  for (let i = 0; i < bytes.length; i += 20) {
+    await rxChar.writeValue(bytes.slice(i, i + 20));
+  }
+}
+
+async function sendNote() {
+  const title = document.getElementById('noteTitle').value.trim();
+  const body = document.getElementById('noteBody').value.trim();
+  if (!body) return;
+  const payload = title ? `NOTE:${title}|${body}` : body;
+  await sendCmd(payload);
+  document.getElementById('noteTitle').value = '';
+  document.getElementById('noteBody').value = '';
+  await sendCmd('LIST');
+}
+
+async function clearAll() {
+  await sendCmd('CLEAR');
+  await sendCmd('LIST');
+}
+
+function downloadText(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function exportJson() {
+  downloadText('nodbook-notes.json', JSON.stringify(syncedNotes, null, 2), 'application/json');
+}
+
+function exportMarkdown() {
+  const md = syncedNotes.map(n => `- **#${n.id}** ${n.title}`).join('\n') || '_No notes_';
+  downloadText('nodbook-notes.md', '# Nodbook Notes\n\n' + md + '\n', 'text/markdown');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+name: Nodbook Rust CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run simulator unit tests
+        run: python -m unittest discover -s tests -v
+
+  rust-host-and-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: thumbv7em-none-eabihf
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy on workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run workspace unit & doc tests
+        run: cargo test --workspace
+      - name: Check nRF52840 firmware cross-compilation
+        run: cargo check --manifest-path firmware/Cargo.toml --release

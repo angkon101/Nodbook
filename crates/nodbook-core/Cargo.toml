@@ -1,0 +1,10 @@
+[package]
+name = "nodbook-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hardware-independent #![no_std] domain, UI state machine, and 128x64 framebuffer for Nodbook"
+
+[dependencies]
+embedded-graphics = { version = "0.8.1", default-features = false }
+heapless = "0.8"

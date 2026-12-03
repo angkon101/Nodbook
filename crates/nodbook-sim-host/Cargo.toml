@@ -1,0 +1,9 @@
+[package]
+name = "nodbook-sim-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native PC host simulator bridging nodbook-core over stdio for tools/sim_server.py"
+
+[dependencies]
+nodbook-core = { path = "../nodbook-core" }

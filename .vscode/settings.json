@@ -1,0 +1,14 @@
+{
+  "rust-analyzer.linkedProjects": [
+    "Cargo.toml",
+    "firmware/Cargo.toml"
+  ],
+  "python.testing.unittestEnabled": true,
+  "python.testing.unittestArgs": [
+    "-v",
+    "-s",
+    "./tests",
+    "-p",
+    "test_*.py"
+  ]
+}

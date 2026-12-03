@@ -1,70 +1,157 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Nodbook Simulator</title>
 <style>
-  body { background:#14161a; color:#cbd5e1; font-family:system-ui,sans-serif; margin:0; padding:16px; }
-  h3 { margin:0 0 4px; }
-  #status { font-size:12px; color:#8b95a5; margin-bottom:12px; }
-  .device { display:inline-block; background:#222733; padding:16px; border-radius:14px; }
-  canvas { background:#000; border:4px solid #0b0d10; border-radius:4px; display:block; image-rendering:pixelated; }
+  :root { color-scheme: dark; }
+  body { background:#0f1217; color:#cbd5e1; font-family:system-ui,-apple-system,sans-serif; margin:0; padding:20px; }
+  .wrap { max-width:720px; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  h3 { margin:0; font-size:18px; color:#f1f5f9; }
+  .meta { display:flex; gap:10px; align-items:center; font-size:12px; color:#94a3b8; }
+  .pill { background:#1e293b; border:1px solid #334155; padding:3px 9px; border-radius:999px; }
+  .device { display:inline-block; background:#1c212c; padding:16px; border-radius:14px; border:1px solid #2d3545; }
+  canvas { background:#000; border:4px solid #090b0f; border-radius:6px; display:block; image-rendering:pixelated; }
   .pad { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
-  button { background:#3b4256; color:#fff; border:0; padding:10px 0; border-radius:8px; cursor:pointer; font-size:14px; }
-  button:hover { background:#4d5670; } button:active { background:#6b7692; }
-  #log { margin-top:14px; background:#0b0d10; padding:8px; height:140px; overflow:auto;
-         font:12px ui-monospace,Consolas,monospace; border-radius:6px; white-space:pre-wrap; }
-  small { color:#6b7280; }
+  button { background:#334155; color:#f8fafc; border:0; padding:9px 12px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:500; }
+  button:hover { background:#475569; }
+  button:active { background:#64748b; }
+  .controls { margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text], select { background:#0b0e14; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:8px 10px; font-size:13px; }
+  input[type=text] { flex:1; min-width:220px; }
+  .log-bar { display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:12px; color:#94a3b8; }
+  #log { margin-top:6px; background:#090b0f; border:1px solid #1e293b; padding:10px; height:150px; overflow:auto;
+         font:12px/1.45 ui-monospace,Consolas,monospace; border-radius:8px; white-space:pre-wrap; }
+  small { color:#64748b; display:block; margin-top:8px; }
 </style>
 </head>
 <body>
-<h3>Nodbook Simulator (128x64)</h3>
-<div id="status">connecting...</div>
-<div class="device">
-  <canvas id="c" width="640" height="320"></canvas>
-  <div class="pad">
-    <button onclick="key('UP')">▲ Up</button>
-    <button onclick="key('DOWN')">▼ Down</button>
-    <button onclick="key('SELECT')">● Select</button>
-    <button onclick="key('BACK')">◀ Back</button>
+<div class="wrap">
+  <div class="top">
+    <h3>Nodbook Simulator (128×64)</h3>
+    <div class="meta">
+      <span id="status" class="pill">connecting...</span>
+      <span id="frames" class="pill">frames: 0</span>
+      <select id="theme" aria-label="Display theme" onchange="applyTheme()">
+        <option value="cyan">Cyan OLED</option>
+        <option value="white">White OLED</option>
+        <option value="amber">Amber OLED</option>
+        <option value="eink">E-Ink Paper</option>
+      </select>
+    </div>
   </div>
-</div>
-<br><small>Keyboard: ↑ ↓ Enter Esc/Backspace</small>
-<div id="log"></div>
-<script>
-const W=128,H=64,S=5, ctx=document.getElementById('c').getContext('2d');
-const FG='#7dd3fc', BG='#000';
 
-function draw(hex){
-  ctx.fillStyle=BG; ctx.fillRect(0,0,W*S,H*S);
-  ctx.fillStyle=FG;
-  for(let page=0; page<H/8; page++){
-    for(let x=0; x<W; x++){
-      const b=parseInt(hex.substr((page*W+x)*2,2),16);
-      for(let bit=0; bit<8; bit++){
-        if(b&(1<<bit)) ctx.fillRect(x*S,(page*8+bit)*S,S-1,S-1);
+  <div class="device">
+    <canvas id="c" width="640" height="320"></canvas>
+    <div class="pad">
+      <button onclick="key('UP')">▲ Up</button>
+      <button onclick="key('DOWN')">▼ Down</button>
+      <button onclick="key('SELECT')">● Select</button>
+      <button onclick="key('BACK')">◀ Back</button>
+    </div>
+  </div>
+
+  <small>Keyboard: ↑ ↓ Enter Esc/Backspace (when text box is unfocused)</small>
+
+  <form class="controls" onsubmit="sendBle(event)">
+    <input id="bleInput" type="text" placeholder="Inject note or cmd (e.g. Buy milk, NOTE:Title|Body, CLEAR)" />
+    <button type="submit">Send BLE</button>
+    <button type="button" onclick="sendQuick('CLEAR')">Clear Notes</button>
+  </form>
+
+  <div class="log-bar">
+    <span>Device &amp; Simulator Log</span>
+    <button type="button" style="padding:4px 8px;font-size:11px;" onclick="document.getElementById('log').textContent=''">Clear Log</button>
+  </div>
+  <div id="log"></div>
+</div>
+
+<script>
+const W = 128, H = 64, S = 5;
+const ctx = document.getElementById('c').getContext('2d');
+const THEMES = {
+  cyan:  { fg: '#7dd3fc', bg: '#000000' },
+  white: { fg: '#f8fafc', bg: '#000000' },
+  amber: { fg: '#fbbf24', bg: '#000000' },
+  eink:  { fg: '#1e293b', bg: '#e5e7eb' }
+};
+let fg = THEMES.cyan.fg, bg = THEMES.cyan.bg;
+let lastHex = null;
+let frameCount = 0;
+
+function applyTheme() {
+  const t = THEMES[document.getElementById('theme').value] || THEMES.cyan;
+  fg = t.fg;
+  bg = t.bg;
+  if (lastHex) draw(lastHex);
+}
+
+function draw(hex) {
+  lastHex = hex;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W * S, H * S);
+  ctx.fillStyle = fg;
+  for (let page = 0; page < H / 8; page++) {
+    for (let x = 0; x < W; x++) {
+      const b = parseInt(hex.substr((page * W + x) * 2, 2), 16);
+      for (let bit = 0; bit < 8; bit++) {
+        if (b & (1 << bit)) ctx.fillRect(x * S, (page * 8 + bit) * S, S - 1, S - 1);
       }
     }
   }
 }
-function key(k){ fetch('/key?k='+k,{method:'POST'}); }
-function log(t){
-  const l=document.getElementById('log');
-  l.textContent+=t+'\n'; l.scrollTop=l.scrollHeight;
+
+function key(k) {
+  fetch('/key?k=' + encodeURIComponent(k), { method: 'POST' });
 }
-document.addEventListener('keydown',e=>{
-  const m={ArrowUp:'UP',ArrowDown:'DOWN',Enter:'SELECT',Escape:'BACK',Backspace:'BACK'}[e.key];
-  if(m){ key(m); e.preventDefault(); }
+
+function sendQuick(text) {
+  fetch('/ble', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text })
+  });
+}
+
+function sendBle(ev) {
+  ev.preventDefault();
+  const input = document.getElementById('bleInput');
+  const text = input.value.trim();
+  if (!text) return;
+  sendQuick(text);
+  input.value = '';
+}
+
+function log(t) {
+  const l = document.getElementById('log');
+  l.textContent += t + '\n';
+  l.scrollTop = l.scrollHeight;
+}
+
+document.addEventListener('keydown', e => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  const map = { ArrowUp: 'UP', ArrowDown: 'DOWN', Enter: 'SELECT', Escape: 'BACK', Backspace: 'BACK' };
+  const k = map[e.key];
+  if (k) { key(k); e.preventDefault(); }
 });
 
-const es=new EventSource('/events');
-es.onmessage=e=>{
-  const m=JSON.parse(e.data);
-  if(m.t==='frame') draw(m.d);
-  else if(m.t==='log') log(m.d);
-  else if(m.t==='status') document.getElementById('status').textContent=m.d;
+const es = new EventSource('/events');
+es.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.t === 'frame') {
+    frameCount++;
+    document.getElementById('frames').textContent = 'frames: ' + frameCount;
+    draw(m.d);
+  } else if (m.t === 'log') {
+    log(m.d);
+  } else if (m.t === 'status') {
+    document.getElementById('status').textContent = m.d;
+  }
 };
-es.onerror=()=>document.getElementById('status').textContent='server offline';
+es.onerror = () => {
+  document.getElementById('status').textContent = 'server offline';
+};
 </script>
 </body>
 </html>

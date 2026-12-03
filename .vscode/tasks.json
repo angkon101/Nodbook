@@ -2,9 +2,59 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Nodbook: Display Simulator",
+      "label": "Nodbook: Display Simulator (Rust Host)",
       "type": "shell",
-      "command": "python tools/sim_server.py COM5",
+      "command": "python tools/sim_server.py --rust-host",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always" }
+    },
+    {
+      "label": "Nodbook: Display Simulator (Hardware Serial)",
+      "type": "shell",
+      "command": "python tools/sim_server.py auto",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always" }
+    },
+    {
+      "label": "Nodbook: Display Simulator (Python Mock)",
+      "type": "shell",
+      "command": "python tools/sim_server.py --mock",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always" }
+    },
+    {
+      "label": "Nodbook: Run All Tests (Rust + Python)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 test",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Nodbook: Rust Format & Clippy",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 lint",
+      "problemMatcher": []
+    },
+    {
+      "label": "Nodbook: Build nRF52840 Firmware (Release)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 build-fw",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Nodbook: Generate UF2 Firmware",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 uf2",
+      "problemMatcher": []
+    },
+    {
+      "label": "Nodbook: Serve Web Bluetooth App",
+      "type": "shell",
+      "command": "python -m http.server 8080 -d web",
       "isBackground": true,
       "problemMatcher": [],
       "presentation": { "panel": "dedicated", "reveal": "always" }
