@@ -1,0 +1,5 @@
+.pio/
+.vscode/*
+!.vscode/tasks.json
+*.uf2
+__pycache__/

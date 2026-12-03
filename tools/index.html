@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Nodbook Simulator</title>
+<style>
+  body { background:#14161a; color:#cbd5e1; font-family:system-ui,sans-serif; margin:0; padding:16px; }
+  h3 { margin:0 0 4px; }
+  #status { font-size:12px; color:#8b95a5; margin-bottom:12px; }
+  .device { display:inline-block; background:#222733; padding:16px; border-radius:14px; }
+  canvas { background:#000; border:4px solid #0b0d10; border-radius:4px; display:block; image-rendering:pixelated; }
+  .pad { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
+  button { background:#3b4256; color:#fff; border:0; padding:10px 0; border-radius:8px; cursor:pointer; font-size:14px; }
+  button:hover { background:#4d5670; } button:active { background:#6b7692; }
+  #log { margin-top:14px; background:#0b0d10; padding:8px; height:140px; overflow:auto;
+         font:12px ui-monospace,Consolas,monospace; border-radius:6px; white-space:pre-wrap; }
+  small { color:#6b7280; }
+</style>
+</head>
+<body>
+<h3>Nodbook Simulator (128x64)</h3>
+<div id="status">connecting...</div>
+<div class="device">
+  <canvas id="c" width="640" height="320"></canvas>
+  <div class="pad">
+    <button onclick="key('UP')">▲ Up</button>
+    <button onclick="key('DOWN')">▼ Down</button>
+    <button onclick="key('SELECT')">● Select</button>
+    <button onclick="key('BACK')">◀ Back</button>
+  </div>
+</div>
+<br><small>Keyboard: ↑ ↓ Enter Esc/Backspace</small>
+<div id="log"></div>
+<script>
+const W=128,H=64,S=5, ctx=document.getElementById('c').getContext('2d');
+const FG='#7dd3fc', BG='#000';
+
+function draw(hex){
+  ctx.fillStyle=BG; ctx.fillRect(0,0,W*S,H*S);
+  ctx.fillStyle=FG;
+  for(let page=0; page<H/8; page++){
+    for(let x=0; x<W; x++){
+      const b=parseInt(hex.substr((page*W+x)*2,2),16);
+      for(let bit=0; bit<8; bit++){
+        if(b&(1<<bit)) ctx.fillRect(x*S,(page*8+bit)*S,S-1,S-1);
+      }
+    }
+  }
+}
+function key(k){ fetch('/key?k='+k,{method:'POST'}); }
+function log(t){
+  const l=document.getElementById('log');
+  l.textContent+=t+'\n'; l.scrollTop=l.scrollHeight;
+}
+document.addEventListener('keydown',e=>{
+  const m={ArrowUp:'UP',ArrowDown:'DOWN',Enter:'SELECT',Escape:'BACK',Backspace:'BACK'}[e.key];
+  if(m){ key(m); e.preventDefault(); }
+});
+
+const es=new EventSource('/events');
+es.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  if(m.t==='frame') draw(m.d);
+  else if(m.t==='log') log(m.d);
+  else if(m.t==='status') document.getElementById('status').textContent=m.d;
+};
+es.onerror=()=>document.getElementById('status').textContent='server offline';
+</script>
+</body>
+</html>
